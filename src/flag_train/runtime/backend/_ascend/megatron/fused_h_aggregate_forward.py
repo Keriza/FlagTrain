@@ -47,6 +47,8 @@ except ImportError:  # pragma: no cover - only on images without FlagGems
         return _identity
 
 
+__all__ = ["fused_h_aggregate_forward"]
+
 _SUPPORTED = (torch.float16, torch.bfloat16, torch.float32)
 
 # 8192 fp32 lanes is a 32 KiB accumulator; wider spills.
