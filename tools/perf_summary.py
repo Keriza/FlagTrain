@@ -112,9 +112,14 @@ def parse_benchmark_data(raw: dict, speedup_source: str = "origin") -> dict:
             if not isinstance(detail, dict):
                 continue
             dtype = display_dtype(detail.get("dtype", "unknown"))
-            details = {}
-            total = 0.0
-            count = 0
+            # Several detail blocks may share one dtype (one block per
+            # num_bits / quant_type parametrisation, for instance).  Keep a
+            # single accumulator per dtype; assigning a fresh dict per block
+            # used to overwrite the earlier blocks, so PerfAvg only reflected
+            # the mean of the last block.
+            slot = data.get(dtype)
+            if slot is None:
+                slot = data[dtype] = {"total": 0.0, "count": 0, "details": {}}
             for row in detail.get("result") or []:
                 shape = str(row.get("shape_detail", "Unknown")).replace(" ", "")
                 # Default matches upstream: a missing key counts as 0.0, while
@@ -142,15 +147,16 @@ def parse_benchmark_data(raw: dict, speedup_source: str = "origin") -> dict:
                         seen_reasons.add(miss)
                         miss_reasons.append(miss)
 
-                details[shape] = entry
+                slot["details"][shape] = entry
                 if numeric(entry["speedup"]):
-                    count += 1
-                    total += entry["speedup"]
+                    slot["count"] += 1
+                    slot["total"] += entry["speedup"]
 
+        for dtype, slot in data.items():
             data[dtype] = {
-                "result": "OK" if count else "Unknown",
-                "speedup": (total / count) if count else None,
-                "details": details,
+                "result": "OK" if slot["count"] else "Unknown",
+                "speedup": (slot["total"] / slot["count"]) if slot["count"] else None,
+                "details": slot["details"],
             }
 
         averages = [
